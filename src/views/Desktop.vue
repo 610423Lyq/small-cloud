@@ -1,5 +1,5 @@
 <template>
-<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent @selectstart.prevent>
+<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent @selectstart.prevent @dragstart.prevent>
   <div class="content-scroll">
     <div ref="pagesEl" class="desktop-pages" @scroll.passive="onScroll">
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
@@ -25,6 +25,7 @@
               <button v-if="pi>0" type="button" aria-label="移到上一页" @click="moveToPage(id,pi-1)">‹</button><button v-if="pi<pages.length-1" type="button" aria-label="移到下一页" @click="moveToPage(id,pi+1)">›</button>
             </div>
           </div>
+          <div v-if="editMode && dragId && dropCell && page.ids.includes(dragId)" class="drop-preview" :style="dropPreviewStyle()"></div>
         </div>
         <div v-if="page.ids.length===0" class="empty-hint">空白页<br>从其他页面选择组件并移动到这里</div>
       </section>
@@ -88,6 +89,7 @@ const restore=()=>{
 };
 const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>localStorage.setItem(KEY,JSON.stringify({version:2,pages:pages.value.map(p=>({id:p.id,ids:[...p.ids],positions:{...p.positions}})),items:Object.values(items.value)})),100);};
 const tileStyle=(x,page,id)=>{const p=page.positions?.[id]||{x:0,y:0};return {gridColumn:(p.x+1)+' / span '+Math.max(1,Math.min(4,Number(x.width)||1)),gridRow:(p.y+1)+' / span '+Math.max(1,Number(x.height)||1)};};
+const dropPreviewStyle=()=>{const p=dropCell.value,z=sizeOf(dragId.value);return p?{gridColumn:(p.x+1)+' / span '+z.w,gridRow:(p.y+1)+' / span '+z.h}:{}};
 const time=computed(()=>String(now.value.getHours()).padStart(2,'0')+':'+String(now.value.getMinutes()).padStart(2,'0'));
 const date=computed(()=>{const d=now.value;return (d.getMonth()+1)+'/'+d.getDate()+' 周'+['日','一','二','三','四','五','六'][d.getDay()];});
 const go=path=>{if(path)router.push(path);};
@@ -112,7 +114,7 @@ const pointerMove=e=>{
  if(candidate.ghost){candidate.ghost.style.left=(e.clientX-candidate.offsetX)+'px';candidate.ghost.style.top=(e.clientY-candidate.offsetY)+'px';}
  const grid=candidate.grid;if(!grid)return;const rect=grid.getBoundingClientRect(),cs=getComputedStyle(grid),gapX=parseFloat(cs.columnGap)||8,gapY=parseFloat(cs.rowGap)||12,rowH=parseFloat(cs.gridAutoRows)||70,cellW=(rect.width-gapX*3)/4;
  const ghostRect=candidate.ghost.getBoundingClientRect(),cx=e.clientX-candidate.offsetX+ghostRect.width/2,cy=e.clientY-candidate.offsetY+ghostRect.height/2,z=sizeOf(dragId.value);
- candidate.target={x:Math.max(0,Math.min(4-z.w,Math.floor((cx-rect.left)/(cellW+gapX)))),y:Math.max(0,Math.floor((cy-rect.top)/(rowH+gapY)))};
+ candidate.target={x:Math.max(0,Math.min(4-z.w,Math.floor((cx-rect.left)/(cellW+gapX)))),y:Math.max(0,Math.floor((cy-rect.top)/(rowH+gapY)))};dropCell.value=candidate.target;
 };
 const placeDragged=(page,id,target)=>{
  const z=sizeOf(id),x=Math.max(0,Math.min(4-z.w,target.x)),y=Math.max(0,target.y);page.positions=page.positions||{};page.positions[id]={x,y};
@@ -497,7 +499,7 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .content-scroll{overflow:hidden}.desktop-pages{overscroll-behavior-x:contain}
 .desktop-page{flex:0 0 100%;min-width:100%;min-height:0;overflow-y:auto;justify-content:flex-start;padding:16px 20px 82px;gap:0;scrollbar-width:none}
 .desktop-page::-webkit-scrollbar{display:none}
-.desktop-grid{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}
+.desktop-grid{position:relative;display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}.drop-preview{position:absolute;z-index:3;pointer-events:none;border:2px dashed var(--accent-color);border-radius:16px;background:rgba(217,119,87,.13);}
 .desktop *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.desktop input,.desktop [contenteditable=true]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .desktop-tile>.hero-card,.desktop-tile>.large-card,.desktop-tile>.app-cell{width:100%;height:100%}
 .tile-hero .hero-card{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px 12px;gap:10px;overflow:hidden}.tile-hero .avatar-box{width:48px;height:48px;flex:0 0 48px;overflow:hidden}.tile-hero .info-box{min-width:0;min-height:0;overflow:hidden}.tile-hero .clock-time{display:block;position:static;font-size:22px;line-height:1.05;white-space:nowrap}.tile-hero .date-row{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap}.tile-hero .quote-text{box-sizing:border-box;display:block;max-width:100%;margin-top:4px;padding:4px 8px;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
