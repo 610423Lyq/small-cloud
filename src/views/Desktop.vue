@@ -72,8 +72,11 @@ const sizeOf=id=>({w:Math.max(1,Math.min(4,Number(items.value[id]?.width)||1)),h
 const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const layoutPage=page=>{
  page.positions=page.positions||{};const placed=[];
- for(const id of page.ids){const z=sizeOf(id),old=page.positions[id]||{x:0,y:0};let x=Math.max(0,Math.min(4-z.w,Math.floor(old.x))),y=Math.max(0,Math.floor(old.y));
-  while(placed.some(p=>overlaps({x,y,w:z.w,h:z.h},p)))y++;
+ for(const id of page.ids){
+  const z=sizeOf(id),saved=page.positions[id];let x=saved&&Number.isFinite(saved.x)?Math.max(0,Math.min(4-z.w,Math.floor(saved.x))):0,y=saved&&Number.isFinite(saved.y)?Math.max(0,Math.floor(saved.y)):0;
+  if(placed.some(p=>overlaps({x,y,w:z.w,h:z.h},p))){
+   let found=false;for(let row=0;!found&&row<500;row++){for(let col=0;col<=4-z.w;col++){if(!placed.some(p=>overlaps({x:col,y:row,w:z.w,h:z.h},p))){x=col;y=row;found=true;break;}}}
+  }else if(!saved){let found=false;for(let row=0;!found&&row<500;row++){for(let col=0;col<=4-z.w;col++){if(!placed.some(p=>overlaps({x:col,y:row,w:z.w,h:z.h},p))){x=col;y=row;found=true;break;}}}}
   page.positions[id]={x,y};placed.push({x,y,w:z.w,h:z.h});
  }
 };
