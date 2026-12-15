@@ -5,7 +5,7 @@
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
           <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id],page,id)"
-            @pointerdown.prevent="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @touchstart.prevent @contextmenu.prevent @copy.prevent @cut.prevent>
+            @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent @copy.prevent @cut.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
                 <div class="avatar-box" @click.stop="avatarClick"><img v-if="avatar" :src="avatar" class="avatar-img"><svg v-else viewBox="0 0 24 24" class="placeholder-avatar" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 00-16 0"/></svg><input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatar"></div>
