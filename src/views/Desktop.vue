@@ -1,11 +1,11 @@
 <template>
-<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent @selectstart.prevent @dragstart.prevent>
+<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent @selectstart.prevent @dragstart.prevent @copy.prevent @cut.prevent>
   <div class="content-scroll">
     <div ref="pagesEl" class="desktop-pages" @scroll.passive="onScroll">
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
           <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id],page,id)"
-            @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent>
+            @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @touchstart.prevent @contextmenu.prevent @copy.prevent @cut.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
                 <div class="avatar-box" @click.stop="avatarClick"><img v-if="avatar" :src="avatar" class="avatar-img"><svg v-else viewBox="0 0 24 24" class="placeholder-avatar" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 00-16 0"/></svg><input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatar"></div>
@@ -503,7 +503,7 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .desktop-page{flex:0 0 100%;min-width:100%;min-height:0;overflow-y:auto;justify-content:flex-start;padding:16px 20px 82px;gap:0;scrollbar-width:none}
 .desktop-page::-webkit-scrollbar{display:none}
 .desktop-grid{position:relative;display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}.drop-preview{position:absolute;z-index:3;pointer-events:none;border:2px dashed var(--accent-color);border-radius:16px;background:rgba(217,119,87,.13);}
-.desktop *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.desktop input,.desktop [contenteditable=true]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.desktop,.desktop *{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;-webkit-user-drag:none!important}.desktop input,.desktop [contenteditable="true"]{user-select:text!important;-webkit-user-select:text!important;-webkit-touch-callout:default!important}.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .desktop-tile>.hero-card,.desktop-tile>.large-card,.desktop-tile>.app-cell{width:100%;height:100%}
 .tile-hero .hero-card{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px 12px;gap:10px;overflow:hidden}.tile-hero .avatar-box{width:48px;height:48px;flex:0 0 48px;overflow:hidden}.tile-hero .info-box{min-width:0;min-height:0;overflow:hidden}.tile-hero .clock-time{display:block;position:static;font-size:22px;line-height:1.05;white-space:nowrap}.tile-hero .date-row{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap}.tile-hero .quote-text{box-sizing:border-box;display:block;max-width:100%;margin-top:4px;padding:4px 8px;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile-hero .placeholder-avatar{width:32px;height:32px}
