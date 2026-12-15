@@ -9,7 +9,7 @@
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
                 <div class="avatar-box" @click.stop="avatarClick"><img v-if="avatar" :src="avatar" class="avatar-img"><svg v-else viewBox="0 0 24 24" class="placeholder-avatar" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 00-16 0"/></svg><input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatar"></div>
-                <div class="info-box"><span class="clock-time">{{time}}</span><div class="date-row">{{date}}</div><div class="quote-text" :contenteditable="quoteEditing&&!editMode" @click.stop="quoteClick" @blur="saveQuote" @keydown.enter.prevent="$event.target.blur()">{{quote||'点击编辑签名'}}</div></div>
+                <div class="info-box"><span class="clock-time">{{time}}</span><div class="date-row">{{date}}</div><div class="quote-text"  :contenteditable="quoteEditing" @click.stop="quoteClick" @blur="saveQuote" @keydown.enter.prevent="$event.target.blur()">{{quote||'点击编辑签名'}}</div></div>
               </div>
             </template>
             <template v-else-if="items[id].component==='image'">
@@ -144,9 +144,9 @@ const pointerEnd=e=>{
 };
 const tileClick=id=>{if(suppressClick){suppressClick=false;return;}if(editMode.value){editMode.value=false;dragId.value=null;return;}const x=items.value[id];if(x.component==='app'&&x.route)go(x.route);else if(x.component==='diary')go('/diary');else if(x.component==='image')widgetInput.value?.click();};
 const backgroundClick=e=>{if(!editMode.value)return;if(e.target.closest('.desktop-tile')||e.target.closest('.page-toolbar'))return;editMode.value=false;dragId.value=null;};
-const avatarClick=()=>{if(editMode.value){editMode.value=false;return;}avatarInput.value?.click();};
-const widgetClick=()=>{if(editMode.value){editMode.value=false;return;}widgetInput.value?.click();};
-const quoteClick=()=>{if(editMode.value){editMode.value=false;return;}quoteEditing.value=true;};
+const avatarClick=()=>{avatarInput.value?.click();};
+const widgetClick=()=>{widgetInput.value?.click();};
+const quoteClick=()=>{quoteEditing.value=true;};
 const onAvatar=e=>{const file=e.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{avatar.value=ev.target.result;assetService.set('desktop_avatar',ev.target.result);};reader.readAsDataURL(file);e.target.value='';};
 const onWidget=e=>{const file=e.target.files?.[0];if(!file)return;const reader=new FileReader();reader.onload=ev=>{const img=new Image();img.onload=async()=>{const canvas=document.createElement('canvas'),scale=Math.min(1,400/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);widget.value=canvas.toDataURL('image/jpeg',.7);await assetService.set('desktop_widget',widget.value);};img.onerror=()=>alert('图片加载失败，请重试');img.src=ev.target.result;};reader.readAsDataURL(file);e.target.value='';};
 const saveQuote=e=>{quote.value=e.target.innerText.trim();localStorage.setItem('desktop_quote',quote.value);quoteEditing.value=false;};
