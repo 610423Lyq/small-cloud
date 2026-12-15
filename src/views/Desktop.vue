@@ -4,7 +4,7 @@
     <div ref="pagesEl" class="desktop-pages" @scroll.passive="onScroll">
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
-          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,drop-target:dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id])"
+          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id])"
             @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
@@ -101,7 +101,7 @@ const pointerDown=(e,id)=>{
   ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');
   ghost.removeAttribute('data-item-id');
   Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'translate3d(0,0,0) scale(1.04)',opacity:'0.94',transition:'none'});
-  document.body.appendChild(ghost);candidate.ghost=ghost;
+  (candidate.el.closest('.desktop')||document.body).appendChild(ghost);candidate.ghost=ghost;
   editMode.value=true;dragId.value=id;suppressClick=true;
   try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}
  },500);
