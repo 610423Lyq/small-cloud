@@ -52,7 +52,7 @@ const wallpaper=ref(''),currentTheme=ref(localStorage.getItem('systemTheme')||'t
 const avatarInput=ref(null),widgetInput=ref(null),pagesEl=ref(null),activePage=ref(0),editMode=ref(false),dragId=ref(null),dragTargetId=ref(null),dropCell=ref(null);
 const KEY='smallcloud_desktop_pages_v1';
 const defaults=()=>({
- hero:{id:'hero',component:'hero',width:4,height:1},
+ hero:{id:'hero',component:'hero',width:4,height:2},
  chat:{id:'chat',component:'app',label:'微信',iconKey:'chat',route:'/chats'},
  forum:{id:'forum',component:'app',label:'论坛',iconKey:'forum'},
  search:{id:'search',component:'app',label:'查手机',iconKey:'search'},
@@ -67,7 +67,8 @@ const defaults=()=>({
  style:{id:'style',component:'app',label:'美化',iconKey:'style',route:'/style-import'}
 });
 const items=ref({}),pages=ref([]);
-const makeDefault=()=>{items.value=defaults();pages.value=[{id:'page-1',ids:['hero','chat','forum','search','date','widget','diary','games','read','gacha','settings'],positions:{}},{id:'page-2',ids:['char','style'],positions:{}}];pages.value.forEach(layoutPage);};
+const originalFirstPagePositions={hero:{x:0,y:0},chat:{x:0,y:2},forum:{x:1,y:2},search:{x:0,y:3},date:{x:1,y:3},widget:{x:2,y:2},diary:{x:0,y:4},games:{x:2,y:4},read:{x:3,y:4},gacha:{x:2,y:5},settings:{x:3,y:5}};
+const makeDefault=()=>{items.value=defaults();items.value.hero.height=2;pages.value=[{id:'page-1',ids:['hero','chat','forum','search','date','widget','diary','games','read','gacha','settings'],positions:{...originalFirstPagePositions}},{id:'page-2',ids:['char','style'],positions:{char:{x:0,y:0},style:{x:1,y:0}}}];pages.value.forEach(layoutPage);};
 const sizeOf=id=>({w:Math.max(1,Math.min(4,Number(items.value[id]?.width)||1)),h:Math.max(1,Number(items.value[id]?.height)||1)});
 const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const layoutPage=page=>{
@@ -86,11 +87,18 @@ const restore=()=>{
   const v=JSON.parse(raw);if(!Array.isArray(v.pages)||!Array.isArray(v.items))return;
   const base=defaults(),merged={...base};for(const x of v.items)if(x&&typeof x.id==='string'&&x.component)merged[x.id]={...base[x.id],...x};
   const seen=new Set(),restored=v.pages.filter(p=>p&&Array.isArray(p.ids)).map(p=>({id:p.id||('page-'+Date.now()),ids:p.ids.filter(id=>merged[id]&&!seen.has(id)&&(seen.add(id),true)),positions:p.positions||{}}));
+  // v1/v2 布局采用旧的自动流式排列；升级时恢复截图中的经典首屏构图。
+  if((Number(v.version)||1)<3&&restored.length){
+   merged.hero.height=2;
+   const first=restored[0];first.positions={...(first.positions||{})};
+   for(const [id,pos] of Object.entries(originalFirstPagePositions))if(first.ids.includes(id))first.positions[id]={...pos};
+   if(restored[1]){restored[1].positions={...(restored[1].positions||{})};if(restored[1].ids.includes('char'))restored[1].positions.char={x:0,y:0};if(restored[1].ids.includes('style'))restored[1].positions.style={x:1,y:0};}
+  }
   Object.keys(merged).forEach(id=>{if(!seen.has(id)){if(!restored.length)restored.push({id:'page-1',ids:[]});restored[0].ids.push(id);}});
   if(restored.length){items.value=merged;pages.value=restored;pages.value.forEach(layoutPage);}
  }catch(err){console.warn('桌面布局读取失败，已使用默认布局。',err);}
 };
-const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>localStorage.setItem(KEY,JSON.stringify({version:2,pages:pages.value.map(p=>({id:p.id,ids:[...p.ids],positions:{...p.positions}})),items:Object.values(items.value)})),100);};
+const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>localStorage.setItem(KEY,JSON.stringify({version:3,pages:pages.value.map(p=>({id:p.id,ids:[...p.ids],positions:{...p.positions}})),items:Object.values(items.value)})),100);};
 const tileStyle=(x,page,id)=>{const p=page.positions?.[id]||{x:0,y:0};return {gridColumn:(p.x+1)+' / span '+Math.max(1,Math.min(4,Number(x.width)||1)),gridRow:(p.y+1)+' / span '+Math.max(1,Number(x.height)||1)};};
 const dropPreviewStyle=()=>{const p=dropCell.value,z=sizeOf(dragId.value);return p?{gridColumn:(p.x+1)+' / span '+z.w,gridRow:(p.y+1)+' / span '+z.h}:{}};
 const time=computed(()=>String(now.value.getHours()).padStart(2,'0')+':'+String(now.value.getMinutes()).padStart(2,'0'));
@@ -515,7 +523,7 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .content-scroll{overflow:hidden}.desktop-pages{overscroll-behavior-x:contain}
 .desktop-page{flex:0 0 100%;min-width:100%;min-height:0;overflow-y:auto;justify-content:flex-start;padding:16px 20px 82px;gap:0;scrollbar-width:none}
 .desktop-page::-webkit-scrollbar{display:none}
-.desktop-grid{position:relative;display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}.drop-preview{position:absolute;z-index:3;pointer-events:none;border:2px dashed var(--accent-color);border-radius:16px;background:rgba(217,119,87,.13);}
+.desktop-grid{position:relative;display:grid;width:100%;min-height:calc(6 * clamp(66px,19vw,84px) + 5 * 12px);grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}.drop-preview{position:absolute;z-index:3;pointer-events:none;border:2px dashed var(--accent-color);border-radius:16px;background:rgba(217,119,87,.13);}
 .desktop,.desktop *{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;-webkit-user-drag:none!important}.desktop input,.desktop [contenteditable="true"]{user-select:text!important;-webkit-user-select:text!important;-webkit-touch-callout:default!important}.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important;-webkit-user-drag:none!important}
 .desktop-tile>.hero-card,.desktop-tile>.large-card,.desktop-tile>.app-cell{width:100%;height:100%}
 .tile-hero .hero-card{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px 12px;gap:10px;overflow:hidden}.tile-hero .avatar-box{width:48px;height:48px;flex:0 0 48px;overflow:hidden}.tile-hero .info-box{min-width:0;min-height:0;overflow:hidden}.tile-hero .clock-time{display:block;position:static;font-size:22px;line-height:1.05;white-space:nowrap}.tile-hero .date-row{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap}.tile-hero .quote-text{box-sizing:border-box;display:block;max-width:100%;margin-top:4px;padding:4px 8px;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -532,5 +540,5 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .page-dots{position:static;transform:none;pointer-events:auto}.page-dots button{border:0;padding:0;cursor:pointer}
 .page-actions{display:flex;gap:8px;pointer-events:auto}.page-actions button{border:0;border-radius:999px;padding:7px 14px;background:var(--card-bg);color:var(--text-main);font-size:12px;box-shadow:0 3px 12px var(--shadow-color)}
 .page-actions .delete{color:#b65b52}.empty-hint{margin:36px auto;color:var(--text-sub);font-size:13px;line-height:2;text-align:center}
-@media(max-height:700px){.desktop-page{padding-top:10px}.desktop-grid{grid-auto-rows:clamp(58px,16vw,74px);gap:9px 7px}.tile-hero .hero-card{padding:7px 10px}.tile-hero .avatar-box{width:50px;height:50px;flex-basis:50px}}
+@media(max-height:700px){.desktop-page{padding-top:10px}.desktop-grid{min-height:calc(6 * clamp(58px,16vw,74px) + 5 * 9px);grid-auto-rows:clamp(58px,16vw,74px);gap:9px 7px}.tile-hero .hero-card{padding:7px 10px}.tile-hero .avatar-box{width:50px;height:50px;flex-basis:50px}}
 </style>
