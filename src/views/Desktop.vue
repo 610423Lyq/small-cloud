@@ -71,7 +71,7 @@ const restore=()=>{
  makeDefault();const raw=localStorage.getItem(KEY);if(!raw)return;
  try{
   const v=JSON.parse(raw);if(!Array.isArray(v.pages)||!Array.isArray(v.items))return;
-  const base=defaults(),merged={};for(const x of v.items)if(x&&typeof x.id==='string'&&x.component)merged[x.id]={...base[x.id],...x};
+  const base=defaults(),merged={...base};for(const x of v.items)if(x&&typeof x.id==='string'&&x.component)merged[x.id]={...base[x.id],...x};
   const seen=new Set(),restored=v.pages.filter(p=>p&&Array.isArray(p.ids)).map(p=>({id:p.id||('page-'+Date.now()),ids:p.ids.filter(id=>merged[id]&&!seen.has(id)&&(seen.add(id),true))}));
   Object.keys(merged).forEach(id=>{if(!seen.has(id)){if(!restored.length)restored.push({id:'page-1',ids:[]});restored[0].ids.push(id);}});
   if(restored.length){items.value=merged;pages.value=restored;}
