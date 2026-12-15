@@ -91,12 +91,12 @@ const removeDragGhost=()=>{if(candidate?.ghost){candidate.ghost.remove();candida
 const pointerDown=(e,id)=>{
  if(e.button!==undefined&&e.button!==0)return;
  if(e.target.closest('[data-control]'))return;
- candidate={id,x:e.clientX,y:e.clientY,pointerId:e.pointerId,el:e.currentTarget,offsetX:0,offsetY:0,ghost:null,targetId:null};
+ candidate={id,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,offsetX:0,offsetY:0,ghost:null,targetId:null};
  clearTimeout(holdTimer);
  holdTimer=setTimeout(()=>{
   if(!candidate||candidate.id!==id)return;
   const rect=candidate.el.getBoundingClientRect();
-  candidate.offsetX=e.clientX-rect.left;candidate.offsetY=e.clientY-rect.top;
+  candidate.offsetX=candidate.startX-rect.left;candidate.offsetY=candidate.startY-rect.top;
   const ghost=candidate.el.cloneNode(true);
   ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');
   ghost.removeAttribute('data-item-id');
@@ -108,8 +108,8 @@ const pointerDown=(e,id)=>{
 };
 const pointerMove=e=>{
  if(!candidate||candidate.pointerId!==e.pointerId)return;
- const distance=Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y);
- if(!editMode.value&&distance>10){clearTimeout(holdTimer);candidate=null;return;}
+ const distance=Math.hypot(e.clientX-candidate.startX,e.clientY-candidate.startY);
+ if(!editMode.value&&distance>24){clearTimeout(holdTimer);candidate=null;return;}
  if(!editMode.value||!dragId.value)return;
  e.preventDefault();
  if(candidate.ghost){
@@ -511,9 +511,9 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .desktop-page{flex:0 0 100%;min-width:100%;min-height:0;overflow-y:auto;justify-content:flex-start;padding:16px 20px 82px;gap:0;scrollbar-width:none}
 .desktop-page::-webkit-scrollbar{display:none}
 .desktop-grid{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:dense;gap:12px 8px;align-content:start}
-.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .desktop-tile>.hero-card,.desktop-tile>.large-card,.desktop-tile>.app-cell{width:100%;height:100%}
-.tile-hero .hero-card{box-sizing:border-box;min-height:100%;padding:10px 14px}.tile-hero .avatar-box{width:58px;height:58px;flex:0 0 58px;overflow:hidden}
+.tile-hero .hero-card{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px 12px;gap:10px;overflow:hidden}.tile-hero .avatar-box{width:48px;height:48px;flex:0 0 48px;overflow:hidden}.tile-hero .info-box{min-width:0;min-height:0;overflow:hidden}.tile-hero .clock-time{display:block;position:static;font-size:22px;line-height:1.05;white-space:nowrap}.tile-hero .date-row{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap}.tile-hero .quote-text{box-sizing:border-box;display:block;max-width:100%;margin-top:4px;padding:4px 8px;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile-hero .placeholder-avatar{width:32px;height:32px}
 .tile-image .large-card,.tile-diary .large-card{box-sizing:border-box;width:100%;height:100%;min-height:100%;aspect-ratio:auto}
 .tile-app .small-card{width:clamp(44px,13vw,56px);height:clamp(44px,13vw,56px)}
