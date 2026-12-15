@@ -1,10 +1,10 @@
 <template>
-<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent>
+<div class="desktop" :class="currentTheme" :style="wallpaper ? 'background-image:url('+wallpaper+');background-size:cover;background-position:center' : ''" @click="backgroundClick" @contextmenu.prevent @selectstart.prevent>
   <div class="content-scroll">
     <div ref="pagesEl" class="desktop-pages" @scroll.passive="onScroll">
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
-          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id])"
+          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id],page,id)"
             @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
@@ -48,7 +48,7 @@ import {assetService} from '../services/db.js';
 const router=useRouter(),now=ref(new Date());
 let timer,holdTimer,saveTimer,candidate=null,suppressClick=false;
 const wallpaper=ref(''),currentTheme=ref(localStorage.getItem('systemTheme')||'theme-minimal'),avatar=ref(''),widget=ref(''),quote=ref(''),customIcons=ref({}),quoteEditing=ref(false);
-const avatarInput=ref(null),widgetInput=ref(null),pagesEl=ref(null),activePage=ref(0),editMode=ref(false),dragId=ref(null),dragTargetId=ref(null);
+const avatarInput=ref(null),widgetInput=ref(null),pagesEl=ref(null),activePage=ref(0),editMode=ref(false),dragId=ref(null),dragTargetId=ref(null),dropCell=ref(null);
 const KEY='smallcloud_desktop_pages_v1';
 const defaults=()=>({
  hero:{id:'hero',component:'hero',width:4,height:1},
@@ -66,76 +66,63 @@ const defaults=()=>({
  style:{id:'style',component:'app',label:'美化',iconKey:'style',route:'/style-import'}
 });
 const items=ref({}),pages=ref([]);
-const makeDefault=()=>{items.value=defaults();pages.value=[{id:'page-1',ids:['hero','chat','forum','search','date','widget','diary','games','read','gacha','settings']},{id:'page-2',ids:['char','style']}];};
+const makeDefault=()=>{items.value=defaults();pages.value=[{id:'page-1',ids:['hero','chat','forum','search','date','widget','diary','games','read','gacha','settings'],positions:{}},{id:'page-2',ids:['char','style'],positions:{}}];pages.value.forEach(layoutPage);};
+const sizeOf=id=>({w:Math.max(1,Math.min(4,Number(items.value[id]?.width)||1)),h:Math.max(1,Number(items.value[id]?.height)||1)});
+const overlaps=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+const layoutPage=page=>{
+ page.positions=page.positions||{};const placed=[];
+ for(const id of page.ids){const z=sizeOf(id),old=page.positions[id]||{x:0,y:0};let x=Math.max(0,Math.min(4-z.w,Math.floor(old.x))),y=Math.max(0,Math.floor(old.y));
+  while(placed.some(p=>overlaps({x,y,w:z.w,h:z.h},p)))y++;
+  page.positions[id]={x,y};placed.push({x,y,w:z.w,h:z.h});
+ }
+};
 const restore=()=>{
  makeDefault();const raw=localStorage.getItem(KEY);if(!raw)return;
  try{
   const v=JSON.parse(raw);if(!Array.isArray(v.pages)||!Array.isArray(v.items))return;
   const base=defaults(),merged={...base};for(const x of v.items)if(x&&typeof x.id==='string'&&x.component)merged[x.id]={...base[x.id],...x};
-  const seen=new Set(),restored=v.pages.filter(p=>p&&Array.isArray(p.ids)).map(p=>({id:p.id||('page-'+Date.now()),ids:p.ids.filter(id=>merged[id]&&!seen.has(id)&&(seen.add(id),true))}));
+  const seen=new Set(),restored=v.pages.filter(p=>p&&Array.isArray(p.ids)).map(p=>({id:p.id||('page-'+Date.now()),ids:p.ids.filter(id=>merged[id]&&!seen.has(id)&&(seen.add(id),true)),positions:p.positions||{}}));
   Object.keys(merged).forEach(id=>{if(!seen.has(id)){if(!restored.length)restored.push({id:'page-1',ids:[]});restored[0].ids.push(id);}});
-  if(restored.length){items.value=merged;pages.value=restored;}
+  if(restored.length){items.value=merged;pages.value=restored;pages.value.forEach(layoutPage);}
  }catch(err){console.warn('桌面布局读取失败，已使用默认布局。',err);}
 };
-const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>localStorage.setItem(KEY,JSON.stringify({version:1,pages:pages.value.map(p=>({id:p.id,ids:[...p.ids]})),items:Object.values(items.value)})),100);};
-const tileStyle=x=>({gridColumn:'span '+Math.max(1,Math.min(4,Number(x.width)||1)),gridRow:'span '+Math.max(1,Number(x.height)||1)});
+const save=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>localStorage.setItem(KEY,JSON.stringify({version:2,pages:pages.value.map(p=>({id:p.id,ids:[...p.ids],positions:{...p.positions}})),items:Object.values(items.value)})),100);};
+const tileStyle=(x,page,id)=>{const p=page.positions?.[id]||{x:0,y:0};return {gridColumn:(p.x+1)+' / span '+Math.max(1,Math.min(4,Number(x.width)||1)),gridRow:(p.y+1)+' / span '+Math.max(1,Number(x.height)||1)};};
 const time=computed(()=>String(now.value.getHours()).padStart(2,'0')+':'+String(now.value.getMinutes()).padStart(2,'0'));
 const date=computed(()=>{const d=now.value;return (d.getMonth()+1)+'/'+d.getDate()+' 周'+['日','一','二','三','四','五','六'][d.getDay()];});
 const go=path=>{if(path)router.push(path);};
 const onScroll=()=>{if(pagesEl.value)activePage.value=Math.max(0,Math.min(pages.value.length-1,Math.round(pagesEl.value.scrollLeft/Math.max(1,pagesEl.value.clientWidth))));};
 const goPage=async i=>{if(i<0||i>=pages.value.length)return;activePage.value=i;await nextTick();pagesEl.value?.scrollTo({left:i*pagesEl.value.clientWidth,behavior:'smooth'});};
-const addPage=async()=>{pages.value.push({id:'page-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),ids:[]});save();await goPage(pages.value.length-1);};
+const addPage=async()=>{pages.value.push({id:'page-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),ids:[],positions:{}});save();await goPage(pages.value.length-1);};
 const deletePage=i=>{if(pages.value.length<=1||!pages.value[i]||pages.value[i].ids.length)return;pages.value.splice(i,1);save();goPage(Math.min(i,pages.value.length-1));};
-const moveToPage=(id,i)=>{const from=pages.value.find(p=>p.ids.includes(id)),to=pages.value[i];if(!from||!to||from===to)return;from.ids.splice(from.ids.indexOf(id),1);to.ids.push(id);save();};
+const moveToPage=(id,i)=>{const from=pages.value.find(p=>p.ids.includes(id)),to=pages.value[i];if(!from||!to||from===to)return;from.ids.splice(from.ids.indexOf(id),1);delete from.positions[id];to.ids.push(id);to.positions[id]={x:0,y:0};layoutPage(to);save();};
 const removeDragGhost=()=>{if(candidate?.ghost){candidate.ghost.remove();candidate.ghost=null;}};
 const pointerDown=(e,id)=>{
- if(e.button!==undefined&&e.button!==0)return;
- if(e.target.closest('[data-control]'))return;
- candidate={id,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,offsetX:0,offsetY:0,ghost:null,targetId:null};
- clearTimeout(holdTimer);
- holdTimer=setTimeout(()=>{
-  if(!candidate||candidate.id!==id)return;
-  const rect=candidate.el.getBoundingClientRect();
-  candidate.offsetX=candidate.startX-rect.left;candidate.offsetY=candidate.startY-rect.top;
-  const ghost=candidate.el.cloneNode(true);
-  ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');
-  ghost.removeAttribute('data-item-id');
-  Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'translate3d(0,0,0) scale(1.04)',opacity:'0.94',transition:'none'});
-  (candidate.el.closest('.desktop')||document.body).appendChild(ghost);candidate.ghost=ghost;
-  editMode.value=true;dragId.value=id;suppressClick=true;
-  try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}
+ if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('[data-control]')||e.target.isContentEditable)return;
+ candidate={id,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,offsetX:0,offsetY:0,ghost:null,target:null,grid:null};clearTimeout(holdTimer);
+ holdTimer=setTimeout(()=>{if(!candidate||candidate.id!==id)return;const rect=candidate.el.getBoundingClientRect();candidate.offsetX=e.clientX-rect.left;candidate.offsetY=e.clientY-rect.top;
+ const ghost=candidate.el.cloneNode(true);ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');ghost.removeAttribute('data-item-id');ghost.querySelectorAll('[data-control]').forEach(n=>n.remove());
+ Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'scale(1.03)',opacity:'.96',transition:'none'});
+ (candidate.el.closest('.desktop')||document.body).appendChild(ghost);candidate.ghost=ghost;candidate.grid=candidate.el.closest('.desktop-grid');editMode.value=true;dragId.value=id;suppressClick=true;try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}
  },500);
 };
 const pointerMove=e=>{
- if(!candidate||candidate.pointerId!==e.pointerId)return;
- const distance=Math.hypot(e.clientX-candidate.startX,e.clientY-candidate.startY);
- if(!editMode.value&&distance>24){clearTimeout(holdTimer);candidate=null;return;}
- if(!editMode.value||!dragId.value)return;
- e.preventDefault();
- if(candidate.ghost){
-  candidate.ghost.style.left=(e.clientX-candidate.offsetX)+'px';
-  candidate.ghost.style.top=(e.clientY-candidate.offsetY)+'px';
- }
- const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-item-id]');
- const target=hit?.dataset.itemId;
- const targetPage=target&&pages.value.find(p=>p.ids.includes(target));
- const sourcePage=pages.value.find(p=>p.ids.includes(dragId.value));
- const nextTarget=target&&target!==dragId.value&&targetPage===sourcePage?target:null;
- candidate.targetId=nextTarget;dragTargetId.value=nextTarget;
+ if(!candidate||candidate.pointerId!==e.pointerId)return;const distance=Math.hypot(e.clientX-candidate.startX,e.clientY-candidate.startY);
+ if(!editMode.value&&distance>24){clearTimeout(holdTimer);candidate=null;return;}if(!editMode.value||!dragId.value)return;e.preventDefault();
+ if(candidate.ghost){candidate.ghost.style.left=(e.clientX-candidate.offsetX)+'px';candidate.ghost.style.top=(e.clientY-candidate.offsetY)+'px';}
+ const grid=candidate.grid;if(!grid)return;const rect=grid.getBoundingClientRect(),cs=getComputedStyle(grid),gapX=parseFloat(cs.columnGap)||8,gapY=parseFloat(cs.rowGap)||12,rowH=parseFloat(cs.gridAutoRows)||70,cellW=(rect.width-gapX*3)/4;
+ const ghostRect=candidate.ghost.getBoundingClientRect(),cx=e.clientX-candidate.offsetX+ghostRect.width/2,cy=e.clientY-candidate.offsetY+ghostRect.height/2,z=sizeOf(dragId.value);
+ candidate.target={x:Math.max(0,Math.min(4-z.w,Math.floor((cx-rect.left)/(cellW+gapX)))),y:Math.max(0,Math.floor((cy-rect.top)/(rowH+gapY)))};
+};
+const placeDragged=(page,id,target)=>{
+ const z=sizeOf(id),x=Math.max(0,Math.min(4-z.w,target.x)),y=Math.max(0,target.y);page.positions=page.positions||{};page.positions[id]={x,y};
+ const placed=[{x,y,w:z.w,h:z.h}],others=page.ids.filter(k=>k!==id).map(k=>{const p=page.positions[k]||{x:0,y:0},q=sizeOf(k);return {id:k,x:Math.max(0,Math.min(4-q.w,Math.floor(p.x))),y:Math.max(0,Math.floor(p.y)),w:q.w,h:q.h};}).sort((a,b)=>a.y-b.y||a.x-b.x);
+ for(const item of others){while(placed.some(p=>overlaps(item,p)))item.y++;page.positions[item.id]={x:item.x,y:item.y};placed.push(item);}
 };
 const pointerEnd=e=>{
- if(candidate&&e?.pointerId!==undefined&&candidate.pointerId!==e.pointerId)return;
- clearTimeout(holdTimer);
- if(dragId.value){
-  const sourcePage=pages.value.find(p=>p.ids.includes(dragId.value));
-  const targetId=candidate?.targetId;
-  if(sourcePage&&targetId){
-   const from=sourcePage.ids.indexOf(dragId.value),to=sourcePage.ids.indexOf(targetId);
-   if(from>=0&&to>=0)[sourcePage.ids[from],sourcePage.ids[to]]=[sourcePage.ids[to],sourcePage.ids[from]];
-  }
-  save();suppressClick=true;
- }
- removeDragGhost();candidate=null;dragId.value=null;dragTargetId.value=null;
+ if(candidate&&e?.pointerId!==undefined&&candidate.pointerId!==e.pointerId)return;clearTimeout(holdTimer);
+ if(dragId.value){const page=pages.value.find(p=>p.ids.includes(dragId.value));if(page&&candidate?.target)placeDragged(page,dragId.value,candidate.target);save();suppressClick=true;}
+ removeDragGhost();candidate=null;dragId.value=null;dragTargetId.value=null;dropCell.value=null;
 };
 const tileClick=id=>{if(suppressClick){suppressClick=false;return;}if(editMode.value){editMode.value=false;dragId.value=null;return;}const x=items.value[id];if(x.component==='app'&&x.route)go(x.route);else if(x.component==='diary')go('/diary');else if(x.component==='image')widgetInput.value?.click();};
 const backgroundClick=e=>{if(!editMode.value)return;if(e.target.closest('.desktop-tile')||e.target.closest('.page-toolbar'))return;editMode.value=false;dragId.value=null;};
@@ -510,8 +497,8 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .content-scroll{overflow:hidden}.desktop-pages{overscroll-behavior-x:contain}
 .desktop-page{flex:0 0 100%;min-width:100%;min-height:0;overflow-y:auto;justify-content:flex-start;padding:16px 20px 82px;gap:0;scrollbar-width:none}
 .desktop-page::-webkit-scrollbar{display:none}
-.desktop-grid{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:dense;gap:12px 8px;align-content:start}
-.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.desktop-grid{display:grid;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(66px,19vw,84px);grid-auto-flow:row;gap:12px 8px;align-content:start}
+.desktop *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}.desktop input,.desktop [contenteditable=true]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}.desktop-tile{position:relative;min-width:0;min-height:0;display:flex;align-items:stretch;justify-content:stretch;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .desktop-tile>.hero-card,.desktop-tile>.large-card,.desktop-tile>.app-cell{width:100%;height:100%}
 .tile-hero .hero-card{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px 12px;gap:10px;overflow:hidden}.tile-hero .avatar-box{width:48px;height:48px;flex:0 0 48px;overflow:hidden}.tile-hero .info-box{min-width:0;min-height:0;overflow:hidden}.tile-hero .clock-time{display:block;position:static;font-size:22px;line-height:1.05;white-space:nowrap}.tile-hero .date-row{font-size:12px;line-height:1.2;margin-top:3px;white-space:nowrap}.tile-hero .quote-text{box-sizing:border-box;display:block;max-width:100%;margin-top:4px;padding:4px 8px;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile-hero .placeholder-avatar{width:32px;height:32px}
