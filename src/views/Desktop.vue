@@ -108,7 +108,7 @@ const pointerDown=(e,id)=>{
  if(nativeControl||e.target.isContentEditable)return;
  const allowNativeClick=!!e.target.closest('.right-blank');
  if(!allowNativeClick)e.preventDefault();
- candidate={id,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,clickTarget:e.target,prevented:!allowNativeClick,offsetX:0,offsetY:0,ghost:null,target:null,grid:null};clearTimeout(holdTimer);
+ candidate={id,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,clickTarget:e.target,prevented:!allowNativeClick,allowNativeClick,offsetX:0,offsetY:0,ghost:null,target:null,grid:null};clearTimeout(holdTimer);
  holdTimer=setTimeout(()=>{if(!candidate||candidate.id!==id)return;const rect=candidate.el.getBoundingClientRect();candidate.offsetX=candidate.startX-rect.left;candidate.offsetY=candidate.startY-rect.top;
  const ghost=candidate.el.cloneNode(true);ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');ghost.removeAttribute('data-item-id');ghost.querySelectorAll('[data-control]').forEach(n=>n.remove());
  Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'scale(1.03)',opacity:'.96',transition:'none'});
@@ -135,7 +135,7 @@ const pointerEnd=e=>{
  if(wasDragging){
   const page=pages.value.find(p=>p.ids.includes(dragId.value));
   if(page&&candidate?.target)placeDragged(page,dragId.value,candidate.target);
-  save();suppressClick=true;
+  save();suppressClick=!!candidate?.allowNativeClick;
  }else if(candidate&&!wasCancelled&&e?.type==='pointerup'&&candidate.prevented){
   // Only tiles whose pointerdown we cancelled need a manually dispatched tap.
   tileClick(candidate.id);
