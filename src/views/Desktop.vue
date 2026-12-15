@@ -4,7 +4,7 @@
     <div ref="pagesEl" class="desktop-pages" @scroll.passive="onScroll">
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
-          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id}]" :data-item-id="id" :style="tileStyle(items[id])"
+          <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id])"
             @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
@@ -48,7 +48,7 @@ import {assetService} from '../services/db.js';
 const router=useRouter(),now=ref(new Date());
 let timer,holdTimer,saveTimer,candidate=null,suppressClick=false;
 const wallpaper=ref(''),currentTheme=ref(localStorage.getItem('systemTheme')||'theme-minimal'),avatar=ref(''),widget=ref(''),quote=ref(''),customIcons=ref({}),quoteEditing=ref(false);
-const avatarInput=ref(null),widgetInput=ref(null),pagesEl=ref(null),activePage=ref(0),editMode=ref(false),dragId=ref(null);
+const avatarInput=ref(null),widgetInput=ref(null),pagesEl=ref(null),activePage=ref(0),editMode=ref(false),dragId=ref(null),dragTargetId=ref(null);
 const KEY='smallcloud_desktop_pages_v1';
 const defaults=()=>({
  hero:{id:'hero',component:'hero',width:4,height:1},
@@ -87,17 +87,56 @@ const goPage=async i=>{if(i<0||i>=pages.value.length)return;activePage.value=i;a
 const addPage=async()=>{pages.value.push({id:'page-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),ids:[]});save();await goPage(pages.value.length-1);};
 const deletePage=i=>{if(pages.value.length<=1||!pages.value[i]||pages.value[i].ids.length)return;pages.value.splice(i,1);save();goPage(Math.min(i,pages.value.length-1));};
 const moveToPage=(id,i)=>{const from=pages.value.find(p=>p.ids.includes(id)),to=pages.value[i];if(!from||!to||from===to)return;from.ids.splice(from.ids.indexOf(id),1);to.ids.push(id);save();};
-const pointerDown=(e,id)=>{if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('[data-control]'))return;candidate={id:id,x:e.clientX,y:e.clientY,pointerId:e.pointerId,el:e.currentTarget};clearTimeout(holdTimer);holdTimer=setTimeout(()=>{if(candidate&&candidate.id===id){editMode.value=true;dragId.value=id;suppressClick=true;try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}}},500);};
+const removeDragGhost=()=>{if(candidate?.ghost){candidate.ghost.remove();candidate.ghost=null;}};
+const pointerDown=(e,id)=>{
+ if(e.button!==undefined&&e.button!==0)return;
+ if(e.target.closest('[data-control]'))return;
+ candidate={id,x:e.clientX,y:e.clientY,pointerId:e.pointerId,el:e.currentTarget,offsetX:0,offsetY:0,ghost:null,targetId:null};
+ clearTimeout(holdTimer);
+ holdTimer=setTimeout(()=>{
+  if(!candidate||candidate.id!==id)return;
+  const rect=candidate.el.getBoundingClientRect();
+  candidate.offsetX=e.clientX-rect.left;candidate.offsetY=e.clientY-rect.top;
+  const ghost=candidate.el.cloneNode(true);
+  ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');
+  ghost.removeAttribute('data-item-id');
+  Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'translate3d(0,0,0) scale(1.04)',opacity:'0.94',transition:'none'});
+  (candidate.el.closest('.desktop')||document.body).appendChild(ghost);candidate.ghost=ghost;
+  editMode.value=true;dragId.value=id;suppressClick=true;
+  try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}
+ },500);
+};
 const pointerMove=e=>{
  if(!candidate||candidate.pointerId!==e.pointerId)return;
  const distance=Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y);
  if(!editMode.value&&distance>10){clearTimeout(holdTimer);candidate=null;return;}
- if(editMode.value&&dragId.value){e.preventDefault();const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-item-id]'),target=hit?.dataset.itemId;if(!target||target===dragId.value)return;
-  const sourcePage=pages.value.find(p=>p.ids.includes(dragId.value)),targetPage=pages.value.find(p=>p.ids.includes(target));
-  if(sourcePage&&sourcePage===targetPage){const a=sourcePage.ids.indexOf(dragId.value),b=sourcePage.ids.indexOf(target);[sourcePage.ids[a],sourcePage.ids[b]]=[sourcePage.ids[b],sourcePage.ids[a]];save();}
+ if(!editMode.value||!dragId.value)return;
+ e.preventDefault();
+ if(candidate.ghost){
+  candidate.ghost.style.left=(e.clientX-candidate.offsetX)+'px';
+  candidate.ghost.style.top=(e.clientY-candidate.offsetY)+'px';
  }
+ const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-item-id]');
+ const target=hit?.dataset.itemId;
+ const targetPage=target&&pages.value.find(p=>p.ids.includes(target));
+ const sourcePage=pages.value.find(p=>p.ids.includes(dragId.value));
+ const nextTarget=target&&target!==dragId.value&&targetPage===sourcePage?target:null;
+ candidate.targetId=nextTarget;dragTargetId.value=nextTarget;
 };
-const pointerEnd=e=>{if(candidate&&e?.pointerId!==undefined&&candidate.pointerId!==e.pointerId)return;clearTimeout(holdTimer);if(dragId.value){dragId.value=null;suppressClick=true;save();}candidate=null;};
+const pointerEnd=e=>{
+ if(candidate&&e?.pointerId!==undefined&&candidate.pointerId!==e.pointerId)return;
+ clearTimeout(holdTimer);
+ if(dragId.value){
+  const sourcePage=pages.value.find(p=>p.ids.includes(dragId.value));
+  const targetId=candidate?.targetId;
+  if(sourcePage&&targetId){
+   const from=sourcePage.ids.indexOf(dragId.value),to=sourcePage.ids.indexOf(targetId);
+   if(from>=0&&to>=0)[sourcePage.ids[from],sourcePage.ids[to]]=[sourcePage.ids[to],sourcePage.ids[from]];
+  }
+  save();suppressClick=true;
+ }
+ removeDragGhost();candidate=null;dragId.value=null;dragTargetId.value=null;
+};
 const tileClick=id=>{if(suppressClick){suppressClick=false;return;}if(editMode.value){editMode.value=false;dragId.value=null;return;}const x=items.value[id];if(x.component==='app'&&x.route)go(x.route);else if(x.component==='diary')go('/diary');else if(x.component==='image')widgetInput.value?.click();};
 const backgroundClick=e=>{if(!editMode.value)return;if(e.target.closest('.desktop-tile')||e.target.closest('.page-toolbar'))return;editMode.value=false;dragId.value=null;};
 const avatarClick=()=>{if(editMode.value){editMode.value=false;return;}avatarInput.value?.click();};
@@ -113,7 +152,7 @@ onMounted(async()=>{
  wallpaper.value=await assetService.get('desktopWallpaper')||'';avatar.value=await assetService.get('desktop_avatar')||'';widget.value=await assetService.get('desktop_widget')||'';quote.value=localStorage.getItem('desktop_quote')||'';
  const icons={};for(const key of ['chat','forum','search','date','diary','games','read','gacha','settings','wechat','regex','world'])icons[key]=await assetService.get('icon_'+key)||'';customIcons.value=icons;
 });
-onUnmounted(()=>{clearInterval(timer);clearTimeout(holdTimer);clearTimeout(saveTimer);});
+onUnmounted(()=>{clearInterval(timer);clearTimeout(holdTimer);clearTimeout(saveTimer);removeDragGhost();});
 // ---- 极简矢量图标生成器 ----
 const mkIcon = (paths) => ({
   render() {
@@ -480,7 +519,7 @@ const iconMap={chat:MsgIcon,forum:ForumIcon,search:SearchIcon,date:DateIcon,game
 .tile-app .small-card{width:clamp(44px,13vw,56px);height:clamp(44px,13vw,56px)}
 .hidden{display:none}.desktop-tile.editing{touch-action:none;cursor:grab}
 .desktop-tile.editing .hero-card,.desktop-tile.editing .large-card,.desktop-tile.editing .small-card{animation:tileWiggle .2s ease-in-out infinite alternate}
-.desktop-tile.dragging{z-index:10;opacity:.72;transform:scale(1.04)}
+.desktop-tile.dragging{z-index:2;opacity:.24;transform:none;outline:2px dashed var(--accent-color);outline-offset:3px}.desktop-tile.drop-target{outline:2px solid var(--accent-color);outline-offset:3px}.drag-ghost{box-sizing:border-box;border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.24);overflow:hidden;will-change:left,top;}
 @keyframes tileWiggle{from{rotate:-1deg}to{rotate:1deg}}
 .tile-controls{position:absolute;z-index:4;right:3px;top:3px;display:flex;gap:4px}
 .tile-controls button{width:25px;height:25px;border:0;border-radius:50%;background:var(--card-bg);color:var(--text-main);font-size:20px;line-height:20px;box-shadow:0 2px 8px var(--shadow-color)}
