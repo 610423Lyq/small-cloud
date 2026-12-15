@@ -87,7 +87,7 @@ const goPage=async i=>{if(i<0||i>=pages.value.length)return;activePage.value=i;a
 const addPage=async()=>{pages.value.push({id:'page-'+Date.now()+'-'+Math.random().toString(36).slice(2,6),ids:[]});save();await goPage(pages.value.length-1);};
 const deletePage=i=>{if(pages.value.length<=1||!pages.value[i]||pages.value[i].ids.length)return;pages.value.splice(i,1);save();goPage(Math.min(i,pages.value.length-1));};
 const moveToPage=(id,i)=>{const from=pages.value.find(p=>p.ids.includes(id)),to=pages.value[i];if(!from||!to||from===to)return;from.ids.splice(from.ids.indexOf(id),1);to.ids.push(id);save();};
-const pointerDown=(e,id)=>{if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('[data-control]'))return;candidate={id:id,x:e.clientX,y:e.clientY,pointerId:e.pointerId};clearTimeout(holdTimer);holdTimer=setTimeout(()=>{if(candidate&&candidate.id===id){editMode.value=true;dragId.value=id;suppressClick=true;}},500);};
+const pointerDown=(e,id)=>{if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('[data-control]'))return;candidate={id:id,x:e.clientX,y:e.clientY,pointerId:e.pointerId,el:e.currentTarget};clearTimeout(holdTimer);holdTimer=setTimeout(()=>{if(candidate&&candidate.id===id){editMode.value=true;dragId.value=id;suppressClick=true;try{candidate.el.setPointerCapture(candidate.pointerId);}catch(err){}}},500);};
 const pointerMove=e=>{
  if(!candidate||candidate.pointerId!==e.pointerId)return;
  const distance=Math.hypot(e.clientX-candidate.x,e.clientY-candidate.y);
@@ -114,7 +114,6 @@ onMounted(async()=>{
  const icons={};for(const key of ['chat','forum','search','date','diary','games','read','gacha','settings','wechat','regex','world'])icons[key]=await assetService.get('icon_'+key)||'';customIcons.value=icons;
 });
 onUnmounted(()=>{clearInterval(timer);clearTimeout(holdTimer);clearTimeout(saveTimer);});
-const mkIcon=paths=>({render(){return h('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round',class:'icon-svg'},paths.map(d=>h('path',{d})));}});
 // ---- 极简矢量图标生成器 ----
 const mkIcon = (paths) => ({
   render() {
