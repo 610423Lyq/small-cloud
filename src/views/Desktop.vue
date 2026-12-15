@@ -5,7 +5,7 @@
       <section v-for="(page, pi) in pages" :key="page.id" class="desktop-page">
         <div class="desktop-grid">
           <div v-for="id in page.ids" :key="id" class="desktop-tile" :class="['tile-'+items[id].component,{editing:editMode,dragging:dragId===id,'drop-target':dragTargetId===id}]" :data-item-id="id" :style="tileStyle(items[id],page,id)"
-            @pointerdown.prevent="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent @copy.prevent @cut.prevent>
+            @pointerdown="pointerDown($event,id)" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @click.stop="tileClick(id)" @contextmenu.prevent @copy.prevent @cut.prevent>
             <template v-if="items[id].component==='hero'">
               <div class="hero-card">
                 <div class="avatar-box" @click.stop="avatarClick"><img v-if="avatar" :src="avatar" class="avatar-img"><svg v-else viewBox="0 0 24 24" class="placeholder-avatar" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 00-16 0"/></svg><input ref="avatarInput" type="file" accept="image/*" class="hidden" @change="onAvatar"></div>
@@ -103,8 +103,12 @@ const deletePage=i=>{if(pages.value.length<=1||!pages.value[i]||pages.value[i].i
 const moveToPage=(id,i)=>{const from=pages.value.find(p=>p.ids.includes(id)),to=pages.value[i];if(!from||!to||from===to)return;from.ids.splice(from.ids.indexOf(id),1);delete from.positions[id];to.ids.push(id);to.positions[id]={x:0,y:0};layoutPage(to);save();};
 const removeDragGhost=()=>{if(candidate?.ghost){candidate.ghost.remove();candidate.ghost=null;}};
 const pointerDown=(e,id)=>{
- if(e.button!==undefined&&e.button!==0)return;if(e.target.closest('[data-control]')||e.target.isContentEditable)return;
- candidate={id,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,clickTarget:e.target,offsetX:0,offsetY:0,ghost:null,target:null,grid:null};clearTimeout(holdTimer);
+ if(e.button!==undefined&&e.button!==0)return;
+ const nativeControl=e.target.closest('.avatar-box,.quote-text,[data-control]');
+ if(nativeControl||e.target.isContentEditable)return;
+ const allowNativeClick=!!e.target.closest('.right-blank');
+ if(!allowNativeClick)e.preventDefault();
+ candidate={id,startX:e.clientX,startY:e.clientY,pointerId:e.pointerId,el:e.currentTarget,clickTarget:e.target,prevented:!allowNativeClick,offsetX:0,offsetY:0,ghost:null,target:null,grid:null};clearTimeout(holdTimer);
  holdTimer=setTimeout(()=>{if(!candidate||candidate.id!==id)return;const rect=candidate.el.getBoundingClientRect();candidate.offsetX=candidate.startX-rect.left;candidate.offsetY=candidate.startY-rect.top;
  const ghost=candidate.el.cloneNode(true);ghost.classList.add('drag-ghost');ghost.classList.remove('dragging');ghost.removeAttribute('data-item-id');ghost.querySelectorAll('[data-control]').forEach(n=>n.remove());
  Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px',margin:'0',zIndex:'99999',pointerEvents:'none',transform:'scale(1.03)',opacity:'.96',transition:'none'});
@@ -131,12 +135,12 @@ const pointerEnd=e=>{
  if(wasDragging){
   const page=pages.value.find(p=>p.ids.includes(dragId.value));
   if(page&&candidate?.target)placeDragged(page,dragId.value,candidate.target);
-  save();
- }else if(candidate&&!wasCancelled&&e?.type==='pointerup'){
-  // pointerdown.prevent suppresses the browser's native click; replay the tap ourselves.
-  clickTarget?.click?.();
+  save();suppressClick=true;
+ }else if(candidate&&!wasCancelled&&e?.type==='pointerup'&&candidate.prevented){
+  // Only tiles whose pointerdown we cancelled need a manually dispatched tap.
+  tileClick(candidate.id);
  }
- removeDragGhost();candidate=null;dragId.value=null;dragTargetId.value=null;dropCell.value=null;suppressClick=false;
+ removeDragGhost();candidate=null;dragId.value=null;dragTargetId.value=null;dropCell.value=null;if(!wasDragging)suppressClick=false;
 };
 const tileClick=id=>{if(suppressClick){suppressClick=false;return;}if(editMode.value){editMode.value=false;dragId.value=null;return;}const x=items.value[id];if(x.component==='app'&&x.route)go(x.route);else if(x.component==='diary')go('/diary');else if(x.component==='image')widgetInput.value?.click();};
 const backgroundClick=e=>{if(!editMode.value)return;if(e.target.closest('.desktop-tile')||e.target.closest('.page-toolbar'))return;editMode.value=false;dragId.value=null;};
